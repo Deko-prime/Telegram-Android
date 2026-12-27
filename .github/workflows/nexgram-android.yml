@@ -60,7 +60,7 @@ jobs:
             fi
           done
           if (( ${#missing[@]} )); then
-            printf 'Installing missing SDK packages: %s\\n' "${missing[*]}"
+            printf 'Installing missing SDK packages: %s\n' "${missing[*]}"
             yes | sdkmanager --install "${missing[@]}"
             yes | sdkmanager --licenses
           else
