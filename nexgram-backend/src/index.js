@@ -41,8 +41,8 @@ async function verifyTelegramWebApp(initData, botToken) {
   const pairs = [...params.entries()].sort(([a], [b]) => a.localeCompare(b));
   const check = pairs.map(([k, v]) => `${k}=${v}`).join("\n");
   const enc = new TextEncoder();
-  const secretKey = await crypto.subtle.importKey("raw", enc.encode(botToken), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const secret = await crypto.subtle.sign("HMAC", secretKey, enc.encode("WebAppData"));
+  const secretKey = await crypto.subtle.importKey("raw", enc.encode("WebAppData"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const secret = await crypto.subtle.sign("HMAC", secretKey, enc.encode(botToken));
   const key = await crypto.subtle.importKey("raw", secret, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const digest = new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(check)));
   const expected = [...digest].map(x => x.toString(16).padStart(2, "0")).join("");
@@ -50,22 +50,22 @@ async function verifyTelegramWebApp(initData, botToken) {
   const authDate = Number(params.get("auth_date"));
   if (!Number.isInteger(authDate) || Math.abs(Date.now() / 1000 - authDate) > 300) throw new Error("Telegram sign-in expired");
   const user = JSON.parse(params.get("user") || "null");
-  if (!user || !/^\\d{5,20}$/.test(String(user.id))) throw new Error("Telegram user is missing");
+  if (!user || !/^\d{5,20}$/.test(String(user.id))) throw new Error("Telegram user is missing");
   return { id: String(user.id), username: user.username || null, name: [user.first_name, user.last_name].filter(Boolean).join(" ").slice(0, 120) };
 }
 function sessionPayload(userId, exp) {
-  return btoa(JSON.stringify({ sub: userId, exp })).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  return btoa(JSON.stringify({ sub: userId, exp })).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 }
 async function issueSession(userId, env) {
   if (!env.SESSION_SECRET || env.SESSION_SECRET.length < 32) throw new Error("NEXGRAM session signing is not configured");
   const payload = sessionPayload(userId, Math.floor(Date.now() / 1000) + 86400);
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(env.SESSION_SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payload)));
-  const encoded = btoa(String.fromCharCode(...sig)).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  const encoded = btoa(String.fromCharCode(...sig)).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
   return payload + "." + encoded;
 }
 async function sessionIdentity(request, env) {
-  const token = (request.headers.get("authorization") || "").replace(/^Bearer\\s+/i, "");
+  const token = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
   const [payload, signature] = token.split(".");
   if (!payload || !signature || !env.SESSION_SECRET) throw new Error("NEXGRAM sign-in required");
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(env.SESSION_SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
@@ -73,10 +73,11 @@ async function sessionIdentity(request, env) {
   const valid = await crypto.subtle.verify("HMAC", key, sig, new TextEncoder().encode(payload));
   if (!valid) throw new Error("Invalid NEXGRAM session");
   const data = JSON.parse(new TextDecoder().decode(b64url(payload)));
-  if (!/^\\d{5,20}$/.test(String(data.sub)) || data.exp <= Date.now() / 1000) throw new Error("NEXGRAM session expired");
+  if (!/^\d{5,20}$/.test(String(data.sub)) || data.exp <= Date.now() / 1000) throw new Error("NEXGRAM session expired");
   return String(data.sub);
 }
-\nasync function handle(request, env) {
+
+async function handle(request, env) {
   const url = new URL(request.url);
   if (url.pathname === "/api/health") return json({ app: "NEXGRAM", status: "ok" });
   if (url.pathname === "/api/auth/telegram-webapp" && request.method === "POST") {
