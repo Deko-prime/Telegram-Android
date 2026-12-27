@@ -29,9 +29,23 @@ No real-money deposits, withdrawals, crypto conversion, or marketplace trading a
 
 A Telegram numeric user ID is the stable account key. A username is not an authorization credential because it can change.
 
-The backend must only accept identity assertions from a trusted authentication bridge. It must not trust a Telegram user ID supplied directly by the Android client. Admin roles are checked server-side against an environment-specific allowlist, and every privileged action is written to an append-only audit log.
+The Worker now implements a Telegram Mini App identity bridge:
+- `POST /api/auth/telegram-webapp` accepts Telegram's raw `initData`, verifies its HMAC using the bot token, and rejects data older than five minutes.
+- On successful verification it upserts the Telegram profile and wallet, then issues a 24-hour HMAC-signed NEXGRAM session.
+- `GET /api/me` accepts that session as a Bearer token and returns the signed-in user's own profile, NEX balance, and owned collectibles.
+- The API never accepts a raw Telegram user ID as proof of identity.
+- Admin routes remain separately protected by Cloudflare Access and the server-side email allowlist.
 
-Do not store Telegram login codes, 2FA passwords, MTProto auth keys, or API credentials on the NEXGRAM backend.
+Required Worker secrets (set with `wrangler secret put`, never commit values):
+- `TELEGRAM_BOT_TOKEN` — token of the NEXGRAM sign-in bot. Create/configure the bot with BotFather and set its Mini App URL to the deployed Worker/Pages origin.
+- `SESSION_SECRET` — random secret of at least 32 characters, unique per environment.
+
+Required Worker vars:
+- `ACCESS_TEAM_DOMAIN`
+- `ACCESS_AUD`
+- `ADMIN_EMAILS`
+
+Do not store Telegram login codes, 2FA passwords, MTProto auth keys, or Telegram API credentials on the NEXGRAM backend. The native Android app still needs a secure hand-off from the Telegram Mini App session to the app before it can call `/api/me`; that hand-off and deployment configuration are not yet completed.
 
 ## 4. Wallet rules
 
