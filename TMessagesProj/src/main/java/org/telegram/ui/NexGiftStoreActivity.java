@@ -112,7 +112,16 @@ public class NexGiftStoreActivity extends BaseFragment {
             chip.setGravity(Gravity.CENTER); chip.setPadding(dp(13),dp(9),dp(13),dp(9));
             chip.setBackground(rounded(category.equals(f)?0xFF7658D5:Theme.getColor(Theme.key_windowBackgroundGray),20,0));
             LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-2,-2); cp.rightMargin=dp(7); cp.topMargin=dp(13); filters.addView(chip,cp);
-            chip.setOnClickListener(v->{category=f; renderGrid(context);});
+            chip.setOnClickListener(v->{
+                category=f;
+                for(int k=0;k<filters.getChildCount();k++){
+                    TextView other=(TextView)filters.getChildAt(k);
+                    boolean active=filtersText[k].equals(f);
+                    other.setTextColor(active?Color.WHITE:Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
+                    other.setBackground(rounded(active?0xFF7658D5:Theme.getColor(Theme.key_windowBackgroundGray),20,0));
+                }
+                renderGrid(context);
+            });
         }
         root.addView(filters,match());
         grid=new LinearLayout(context); grid.setOrientation(LinearLayout.VERTICAL);
