@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NEXGRAM Admin</title>
+<style>
+:root{color-scheme:dark;--bg:#090d18;--panel:#111a2b;--line:#26344c;--muted:#8da0bd;--text:#edf4ff;--blue:#6b8cff;--cyan:#54d7e8}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 10% 0%,#182b4b 0,transparent 42%),var(--bg);color:var(--text);font:15px system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:1050px;margin:auto;padding:28px 18px 60px}.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.brand{font-size:25px;font-weight:800;letter-spacing:.04em}.brand span{color:var(--cyan)}.sub{color:var(--muted);margin-top:5px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:22px}
+.card{background:linear-gradient(145deg,#141f33,#0e1625);border:1px solid var(--line);border-radius:18px;padding:18px;box-shadow:0 12px 40px #0003}
+h2{font-size:17px;margin:0 0 14px}label{display:block;color:var(--muted);font-size:13px;margin:11px 0 6px}
+input,select,textarea{width:100%;background:#091221;border:1px solid #2c3b55;color:var(--text);border-radius:10px;padding:11px;font:inherit;outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--blue)}button{background:linear-gradient(110deg,#5579ff,#4bbedb);border:0;color:white;font-weight:700;border-radius:11px;padding:11px 15px;margin-top:13px;cursor:pointer;width:100%}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.stat{background:#091321;border:1px solid var(--line);border-radius:12px;padding:13px}.num{font-size:24px;font-weight:800}.muted{color:var(--muted);font-size:12px}
+#status{margin-top:14px;padding:12px;border:1px solid var(--line);border-radius:12px;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:600px){.stats{grid-template-columns:repeat(2,1fr)}}
+</style></head>
+<body><main>
+<div class="top"><div><div class="brand">NEX<span>GRAM</span> / ADMIN</div><div class="sub">Управление коллекциями, NEX и цифровыми предметами</div></div><div class="muted">Защита: Cloudflare Access</div></div>
+<section class="card" style="margin-top:20px"><h2>Состояние платформы</h2><div class="stats">
+<div class="stat"><div class="num" id="users">—</div><div class="muted">Пользователи</div></div>
+<div class="stat"><div class="num" id="collections">—</div><div class="muted">Коллекции</div></div>
+<div class="stat"><div class="num" id="items">—</div><div class="muted">NFT-предметы</div></div>
+<div class="stat"><div class="num" id="owned">—</div><div class="muted">Выдано предметов</div></div>
+</div><button id="refresh">Обновить статистику</button></section>
+<div class="grid">
+<section class="card"><h2>Новая коллекция</h2><form id="collectionForm">
+<label>Название</label><input name="title" maxlength="80" required placeholder="NEX Genesis">
+<label>Описание</label><textarea name="description" maxlength="500" rows="3" placeholder="Описание коллекции"></textarea>
+<button>Создать коллекцию</button></form></section>
+<section class="card"><h2>Новый NFT-предмет</h2><form id="itemForm">
+<label>ID коллекции</label><input name="collectionId" required placeholder="UUID коллекции">
+<label>Название</label><input name="title" maxlength="80" required placeholder="Genesis Badge">
+<label>Описание</label><textarea name="description" maxlength="500" rows="2"></textarea>
+<label>Редкость</label><select name="rarity"><option>common</option><option>uncommon</option><option>rare</option><option>epic</option><option>legendary</option></select>
+<label>URL изображения (HTTPS)</label><input name="imageUrl" type="url" placeholder="https://...">
+<label>Максимальный тираж</label><input name="maxSupply" type="number" min="1" placeholder="Без ограничения">
+<button>Создать предмет</button></form></section>
+<section class="card"><h2>Начислить NEX</h2><form id="walletForm">
+<label>Telegram numeric user ID</label><input name="telegramUserId" inputmode="numeric" pattern="[0-9]{5,20}" required>
+<label>Количество NEX</label><input name="amountNex" type="number" min="1" max="1000000" required>
+<label>Комментарий</label><input name="note" maxlength="160" placeholder="Награда / тестовое начисление">
+<button>Начислить баллы</button></form></section>
+<section class="card"><h2>Выдать NFT</h2><form id="grantForm">
+<label>Telegram numeric user ID</label><input name="telegramUserId" inputmode="numeric" pattern="[0-9]{5,20}" required>
+<label>ID NFT-предмета</label><input name="itemId" required placeholder="UUID предмета">
+<button>Выдать предмет</button></form></section>
+</div>
+<div id="status" role="status">Панель ожидает авторизации Cloudflare Access. После публикации API и D1 нажми «Обновить статистику».</div>
+<p class="muted" style="margin-top:16px">NEX — внутренняя игровая валюта без денежного вывода. Предметы — централизованные цифровые коллекционные записи, не блокчейн-токены. Все административные действия записываются в журнал.</p>
+</main>
+<script>
+const statusEl=document.querySelector('#status');
+const api=async(path,body)=>{const r=await fetch('/api/admin/'+path,{method:body?'POST':'GET',headers:{'content-type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});const d=await r.json().catch(()=>({error:'Некорректный ответ сервера'}));if(!r.ok)throw Error(d.error||('HTTP '+r.status));return d};
+const report=(s)=>statusEl.textContent=s;
+async function refresh(){try{const d=await api('overview');users.textContent=d.users;collections.textContent=d.collections;items.textContent=d.nftItems;owned.textContent=d.ownedNfts;report('Авторизовано как '+d.admin+'. Данные загружены.')}catch(e){report('Не удалось загрузить данные: '+e.message)}}
+document.querySelector('#refresh').onclick=refresh;
+function form(id,path,map){document.querySelector(id).addEventListener('submit',async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.currentTarget));try{const d=await api(path,map(f));report('Успешно: '+JSON.stringify(d));e.currentTarget.reset();await refresh()}catch(err){report('Ошибка: '+err.message)}})}
+form('#collectionForm','collections',f=>f);
+form('#itemForm','items',f=>({...f,maxSupply:f.maxSupply===''?null:Number(f.maxSupply)}));
+form('#walletForm','wallet/grant',f=>({...f,amountNex:Number(f.amountNex)}));
+form('#grantForm','nft/grant',f=>f);
+</script></body></html>
