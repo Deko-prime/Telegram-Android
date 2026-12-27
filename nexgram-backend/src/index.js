@@ -36,8 +36,9 @@ async function verifyTelegramWebApp(initData, botToken) {
   if (!botToken || !initData || initData.length > 8192) throw new Error("Telegram sign-in is not configured");
   const params = new URLSearchParams(initData);
   const hash = params.get("hash");
-  if (!hash || params.has("signature")) throw new Error("Invalid Telegram initData");
+  if (!hash) throw new Error("Invalid Telegram initData");
   params.delete("hash");
+  params.delete("signature");
   const pairs = [...params.entries()].sort(([a], [b]) => a.localeCompare(b));
   const check = pairs.map(([k, v]) => `${k}=${v}`).join("\n");
   const enc = new TextEncoder();
