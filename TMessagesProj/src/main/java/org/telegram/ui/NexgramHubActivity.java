@@ -26,158 +26,298 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Set;
 
-/** Native NEXGRAM Hub. Test wallet data is stored locally on this device only. */
+/**
+ * NEXGRAM Hub 2.0.
+ * Store, profile cosmetics, collectibles and plugin toggles are local previews.
+ * No server-side purchases, Telegram Stars transactions or third-party code execution.
+ */
 public class NexgramHubActivity extends BaseFragment {
+    private static final int TAB_HOME = 0, TAB_GIFTS = 1, TAB_PROFILE = 2, TAB_PLUGINS = 3, TAB_COLLECTION = 4;
+    private static final String PREFS = "nexgram_local_wallet";
     private SharedPreferences prefs;
     private long userId;
-    private TextView balanceView, collectionView;
+    private int selectedTab = TAB_HOME;
+    private LinearLayout root, content, nav;
+    private TextView balanceView;
+    private final String[] tabNames = {"Обзор", "Подарки", "Профиль", "Плагины", "Коллекция"};
 
     private String key(String suffix) { return "user_" + userId + "_" + suffix; }
+    private long balance() { return prefs.getLong(key("balance"), 0); }
+    private Set<String> owned() { return new HashSet<>(prefs.getStringSet(key("collectibles"), new HashSet<>())); }
+    private Set<String> enabledPlugins() { return new HashSet<>(prefs.getStringSet(key("plugins"), new HashSet<>())); }
 
     @Override
     public View createView(Context context) {
         actionBar.setTitle("NEXGRAM Hub");
         actionBar.setBackButtonImage(R.drawable.ic_ab_back);
         userId = getUserConfig().getClientUserId();
-        prefs = context.getSharedPreferences("nexgram_local_wallet", Context.MODE_PRIVATE);
+        prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
 
-        int bg = Theme.getColor(Theme.key_windowBackgroundWhite);
-        int primary = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText);
-        int secondary = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2);
         ScrollView scroll = new ScrollView(context);
         scroll.setFillViewport(true);
-        scroll.setBackgroundColor(bg);
-        LinearLayout root = new LinearLayout(context);
+        scroll.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
+        root = new LinearLayout(context);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(20), dp(18), dp(20), dp(30));
+        root.setPadding(dp(16), dp(14), dp(16), dp(28));
         scroll.addView(root, new ScrollView.LayoutParams(-1, -2));
-
-        root.addView(text(context, "NEXGRAM ECOSYSTEM", 12, 0xFF20B7A7, true), matchWrap());
-        TextView heading = text(context, "Твой NEXGRAM", 27, primary, true);
-        LinearLayout.LayoutParams hp = matchWrap(); hp.topMargin = dp(7); root.addView(heading, hp);
 
         TLRPC.User user = getUserConfig().getCurrentUser();
         String account = user == null ? "Telegram не подключён" : UserObject.getUserName(user);
-        card(context, root, "TELEGRAM ACCOUNT", account,
-                "Аккаунт, контакты и переписки обслуживает Telegram.", 0xFF3478E5, primary, secondary);
-
-        balanceView = text(context, formatNex(prefs.getLong(key("balance"), 0)), 31, primary, true);
-        cardView(context, root, "NEX WALLET", balanceView,
-                "Внутренние тестовые баллы NEX. Не TON, не Stars и не реальные деньги.", 0xFF20B7A7, secondary);
-
-        Set<String> owned = new HashSet<>(prefs.getStringSet(key("collectibles"), new HashSet<>()));
-        collectionView = text(context, collectionText(owned), 14, primary, false);
-        cardView(context, root, "МОЯ КОЛЛЕКЦИЯ · NFT", collectionView,
-                "Локальные демонстрационные предметы, не блокчейн-токены.", 0xFF9565E8, secondary);
-
-        card(context, root, "CONTROL CENTER", "Локальная панель разработчика",
-                "Инструменты ниже меняют тестовые данные только на этом устройстве. Они не выдают валюту другим аккаунтам.",
-                0xFFE09A35, primary, secondary);
-        button(context, root, "+ Выдать NEX", 0xFF168F83, () -> grant(context));
-        button(context, root, "+ Добавить NFT-предмет", 0xFF7952B8, () -> addNft(context));
-        button(context, root, "Сбросить тестовые данные", 0xFFB64B4B, () -> reset(context));
-
-        TextView note = text(context,
-                "OFFLINE DEV · Баланс и коллекция сохраняются на этом устройстве и привязаны к текущему Telegram ID. Для синхронизации между устройствами нужна серверная часть; сейчас её нет.",
-                12, secondary, false);
-        LinearLayout.LayoutParams np = matchWrap(); np.topMargin = dp(18); root.addView(note, np);
+        addHero(context, account);
+        nav = new LinearLayout(context);
+        nav.setOrientation(LinearLayout.HORIZONTAL);
+        nav.setPadding(0, dp(14), 0, dp(8));
+        root.addView(nav, matchWrap());
+        content = new LinearLayout(context);
+        content.setOrientation(LinearLayout.VERTICAL);
+        root.addView(content, matchWrap());
+        render(context);
         fragmentView = scroll;
         return fragmentView;
     }
 
-    private void refresh() {
-        balanceView.setText(formatNex(prefs.getLong(key("balance"), 0)));
-        collectionView.setText(collectionText(new HashSet<>(prefs.getStringSet(key("collectibles"), new HashSet<>()))));
+    private void addHero(Context c, String account) {
+        LinearLayout hero = new LinearLayout(c);
+        hero.setOrientation(LinearLayout.VERTICAL);
+        hero.setPadding(dp(18), dp(18), dp(18), dp(18));
+        hero.setBackground(gradient(0xFF152A48, 0xFF315C91, 20));
+        TextView eyebrow = text(c, "N E X G R A M   /   ECOSYSTEM", 11, 0xFFB7D7FF, true);
+        hero.addView(eyebrow, matchWrap());
+        TextView title = text(c, "Твой цифровой мир", 25, 0xFFFFFFFF, true);
+        LinearLayout.LayoutParams tp = matchWrap(); tp.topMargin = dp(8); hero.addView(title, tp);
+        TextView subtitle = text(c, account + "  ·  NEX Hub 2.0", 13, 0xFFDCE9FA, false);
+        LinearLayout.LayoutParams sp = matchWrap(); sp.topMargin = dp(5); hero.addView(subtitle, sp);
+        LinearLayout.LayoutParams hp = matchWrap(); hp.bottomMargin = dp(5); root.addView(hero, hp);
     }
 
-    private void grant(Context c) {
-        EditText input = new EditText(c);
-        input.setSingleLine(true); input.setInputType(InputType.TYPE_CLASS_NUMBER); input.setHint("Например, 1000");
-        new AlertDialog.Builder(c).setTitle("Выдать тестовые NEX")
-                .setMessage("Начисление сохранится только на этом устройстве.")
-                .setView(input).setNegativeButton("Отмена", null)
-                .setPositiveButton("Выдать", (d, w) -> {
+    private void render(Context c) {
+        nav.removeAllViews();
+        for (int i = 0; i < tabNames.length; i++) {
+            final int tab = i;
+            TextView item = text(c, tabNames[i], 11, selectedTab == i ? 0xFFFFFFFF : Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2), true);
+            item.setGravity(Gravity.CENTER);
+            item.setPadding(dp(8), dp(11), dp(8), dp(11));
+            item.setBackground(gradient(selectedTab == i ? 0xFF246B86 : 0xFFE9EEF4, selectedTab == i ? 0xFF246B86 : 0xFFE9EEF4, 12));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+            lp.setMargins(dp(2), 0, dp(2), 0);
+            nav.addView(item, lp);
+            item.setOnClickListener(v -> { selectedTab = tab; render(c); });
+        }
+        content.removeAllViews();
+        switch (selectedTab) {
+            case TAB_GIFTS: gifts(c); break;
+            case TAB_PROFILE: profile(c); break;
+            case TAB_PLUGINS: plugins(c); break;
+            case TAB_COLLECTION: collection(c); break;
+            default: home(c);
+        }
+    }
+
+    private void home(Context c) {
+        balanceView = text(c, formatNex(balance()), 30, Theme.getColor(Theme.key_windowBackgroundWhiteBlackText), true);
+        panel(c, "NEX WALLET", balanceView, "Тестовый баланс на этом устройстве. Он пока не синхронизируется с другими устройствами.");
+        TextView quick = section(c, "Быстрый доступ");
+        action(c, "🎁  Магазин подарков", "Коллекционные предметы и подарки для профиля", 0xFF8A5AD6, () -> go(c, TAB_GIFTS));
+        action(c, "✨  Оформление профиля", "Баннеры, рамки и визуальные темы", 0xFF2878B8, () -> go(c, TAB_PROFILE));
+        action(c, "🧩  Менеджер плагинов", "Встроенные расширения и статус совместимости", 0xFF168B78, () -> go(c, TAB_PLUGINS));
+        action(c, "🖼️  Моя коллекция", "Твои предметы и выбранные украшения", 0xFFB07832, () -> go(c, TAB_COLLECTION));
+        panel(c, "TELEGRAM CORE", text(c, "Аккаунт и чаты работают через Telegram", 16, Theme.getColor(Theme.key_windowBackgroundWhiteBlackText), true),
+                "NEXGRAM добавляет собственные экраны поверх Telegram. Сообщения и авторизация остаются у Telegram.");
+        action(c, "Developer tools", "Локальные тестовые инструменты", 0xFF65758B, () -> developer(c));
+    }
+
+    private void gifts(Context c) {
+        section(c, "NEX Gifts Store");
+        TextView info = text(c, "Подарки можно примерить и добавить в локальную коллекцию. Реальная отправка другому пользователю и оплата Stars пока не подключены.", 13, Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2), false);
+        addGap(c, info, 8);
+        gift(c, "🌌", "Nebula Core", "Легендарный · Анимированный космический артефакт", 450, 0xFF6047A8);
+        gift(c, "🐉", "Cyber Dragon", "Эпический · Дракон NEXGRAM", 300, 0xFF247D91);
+        gift(c, "💎", "Crystal Drop", "Редкий · Кристалл коллекционера", 180, 0xFF3977B8);
+        gift(c, "🌿", "Pixel Sprout", "Обычный · Маленький талисман", 75, 0xFF438B63);
+        gift(c, "👑", "NEX Crown", "Эпический · Корона для витрины профиля", 350, 0xFF9A6B25);
+    }
+
+    private void gift(Context c, String emoji, String name, String description, long price, int color) {
+        LinearLayout card = new LinearLayout(c);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(dp(13), dp(13), dp(13), dp(13));
+        card.setBackground(gradient(color, darken(color), 16));
+        TextView art = text(c, emoji, 34, 0xFFFFFFFF, true);
+        art.setGravity(Gravity.CENTER);
+        card.addView(art, new LinearLayout.LayoutParams(dp(54), dp(60)));
+        LinearLayout details = new LinearLayout(c); details.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(0, -2, 1); dl.leftMargin = dp(10);
+        card.addView(details, dl);
+        details.addView(text(c, name, 16, 0xFFFFFFFF, true), matchWrap());
+        TextView desc = text(c, description, 11, 0xFFE6EAF0, false);
+        LinearLayout.LayoutParams dlp = matchWrap(); dlp.topMargin = dp(4); details.addView(desc, dlp);
+        TextView buy = text(c, price + " NEX", 12, 0xFFFFFFFF, true);
+        buy.setGravity(Gravity.CENTER);
+        buy.setPadding(dp(10), dp(10), dp(10), dp(10));
+        buy.setBackground(gradient(0x33222222, 0x33222222, 10));
+        card.addView(buy, new LinearLayout.LayoutParams(-2, -2));
+        buy.setOnClickListener(v -> buyGift(c, name, price));
+        LinearLayout.LayoutParams cp = matchWrap(); cp.topMargin = dp(9); content.addView(card, cp);
+    }
+
+    private void buyGift(Context c, String name, long price) {
+        if (owned().contains(name)) { toast(c, "Этот предмет уже есть в коллекции"); return; }
+        if (balance() < price) { toast(c, "Не хватает NEX. Баланс: " + formatNex(balance())); return; }
+        new AlertDialog.Builder(c).setTitle("Добавить подарок?")
+                .setMessage(name + " · " + price + " NEX\nПокупка действует только в локальном демо.")
+                .setNegativeButton("Отмена", null).setPositiveButton("Купить", (d, w) -> {
+                    Set<String> items = owned(); items.add(name);
+                    prefs.edit().putLong(key("balance"), balance() - price).putStringSet(key("collectibles"), items).apply();
+                    toast(c, "Подарок добавлен в коллекцию"); render(c);
+                }).show();
+    }
+
+    private void profile(Context c) {
+        section(c, "Profile Studio");
+        panel(c, "ПРЕДПРОСМОТР", text(c, prefs.getString(key("profile_title"), "NEXGRAM MEMBER"), 20, 0xFFFFFFFF, true),
+                "Выбранная тема: " + prefs.getString(key("profile_theme"), "Midnight"));
+        action(c, "Изменить подпись профиля", "Локальная подпись в NEXGRAM Studio", 0xFF315F9C, () -> {
+            EditText input = new EditText(c); input.setSingleLine(true); input.setHint("Например, NEXGRAM creator");
+            input.setText(prefs.getString(key("profile_title"), "NEXGRAM MEMBER"));
+            new AlertDialog.Builder(c).setTitle("Подпись профиля").setView(input)
+                    .setNegativeButton("Отмена", null).setPositiveButton("Сохранить", (d,w) -> {
+                        String value = input.getText().toString().trim();
+                        if (!value.isEmpty()) prefs.edit().putString(key("profile_title"), value).apply();
+                        render(c);
+                    }).show();
+        });
+        theme(c, "Midnight", "🌙", 0xFF17263F, 0);
+        theme(c, "Aurora", "🌈", 0xFF286D75, 120);
+        theme(c, "Sunset", "🌅", 0xFF9A4F55, 180);
+        theme(c, "Royal", "👑", 0xFF64428D, 250);
+        textLine(c, "Темы меняют оформление карточки-предпросмотра. Интеграция оформления в настоящий экран профиля — следующий этап.");
+    }
+
+    private void theme(Context c, String name, String emoji, int color, long price) {
+        action(c, emoji + "  " + name + (price == 0 ? " · Бесплатно" : " · " + price + " NEX"),
+                "Выбрать тему профиля", color, () -> {
+                    if (price > 0 && !name.equals(prefs.getString(key("profile_theme"), "Midnight"))) {
+                        if (balance() < price) { toast(c, "Не хватает NEX"); return; }
+                        new AlertDialog.Builder(c).setTitle("Открыть тему " + name + "?")
+                                .setMessage(price + " NEX · локальный демо-магазин")
+                                .setNegativeButton("Отмена", null).setPositiveButton("Открыть", (d,w) -> {
+                                    prefs.edit().putLong(key("balance"), balance()-price).putString(key("profile_theme"), name).apply(); render(c);
+                                }).show();
+                    } else { prefs.edit().putString(key("profile_theme"), name).apply(); render(c); }
+                });
+    }
+
+    private void plugins(Context c) {
+        section(c, "Plugin Center");
+        textLine(c, "Управление встроенными модулями NEXGRAM. Переключатели сохраняются локально. Внешний код и APK-плагины не загружаются и не исполняются.");
+        plugin(c, "nex.profile.effects", "Profile Effects", "Дополнительные визуальные эффекты профиля", true);
+        plugin(c, "nex.gift.shelf", "Gift Shelf", "Витрина коллекционных подарков", true);
+        plugin(c, "nex.chat.tools", "Chat Tools", "Быстрые инструменты интерфейса чатов", false);
+        plugin(c, "nex.media.lab", "Media Lab", "Экспериментальные медиа-настройки", false);
+        panel(c, "EXTERAGRAM COMPATIBILITY", text(c, "Manifest bridge · planned", 16, Theme.getColor(Theme.key_windowBackgroundWhiteBlackText), true),
+                "Совместимость с ExteraGram требует отдельного адаптера под их реальный API. Сейчас есть только реестр встроенных модулей NEXGRAM — сторонние ExteraGram-плагины пока не запускаются.");
+    }
+
+    private void plugin(Context c, String id, String name, String desc, boolean enabledByDefault) {
+        boolean enabled = enabledPlugins().contains(id) || (enabledByDefault && !prefs.contains(key("plugins")));
+        LinearLayout row = new LinearLayout(c); row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(13), dp(12), dp(13), dp(12)); row.setBackground(rounded(Theme.getColor(Theme.key_windowBackgroundWhite), 14, 0x22000000));
+        LinearLayout labels = new LinearLayout(c); labels.setOrientation(LinearLayout.VERTICAL);
+        row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
+        labels.addView(text(c, name, 15, Theme.getColor(Theme.key_windowBackgroundWhiteBlackText), true), matchWrap());
+        TextView sub = text(c, id + " · " + desc, 11, Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2), false);
+        LinearLayout.LayoutParams sl = matchWrap(); sl.topMargin = dp(4); labels.addView(sub, sl);
+        TextView toggle = text(c, enabled ? "ВКЛ" : "ВЫКЛ", 11, 0xFFFFFFFF, true);
+        toggle.setGravity(Gravity.CENTER); toggle.setPadding(dp(12), dp(9), dp(12), dp(9));
+        toggle.setBackground(gradient(enabled ? 0xFF218B75 : 0xFF7C8795, enabled ? 0xFF218B75 : 0xFF7C8795, 10));
+        row.addView(toggle);
+        toggle.setOnClickListener(v -> {
+            Set<String> set = enabledPlugins();
+            if (enabled) set.remove(id); else set.add(id);
+            prefs.edit().putStringSet(key("plugins"), set).apply(); render(c);
+        });
+        LinearLayout.LayoutParams rp = matchWrap(); rp.topMargin = dp(8); content.addView(row, rp);
+    }
+
+    private void collection(Context c) {
+        section(c, "My Collectibles");
+        Set<String> items = owned();
+        if (items.isEmpty()) {
+            panel(c, "EMPTY SHOWCASE", text(c, "Твоя витрина ждёт первый предмет ✨", 17, Theme.getColor(Theme.key_windowBackgroundWhiteBlackText), true),
+                    "Открой магазин подарков и добавь первый предмет в коллекцию.");
+            action(c, "Открыть магазин", "Посмотреть подарки NEXGRAM", 0xFF7651AD, () -> go(c, TAB_GIFTS));
+        } else {
+            for (String item : items) {
+                panel(c, "NEXGRAM COLLECTIBLE", text(c, "✦  " + item, 17, Theme.getColor(Theme.key_windowBackgroundWhiteBlackText), true),
+                        "Предмет сохранён в локальной коллекции этого аккаунта.");
+            }
+        }
+        textLine(c, "Коллекционные предметы сейчас демонстрационные и не являются блокчейн NFT.");
+    }
+
+    private void developer(Context c) {
+        EditText input = new EditText(c); input.setSingleLine(true); input.setInputType(InputType.TYPE_CLASS_NUMBER); input.setHint("Количество NEX");
+        new AlertDialog.Builder(c).setTitle("Локальная выдача NEX").setMessage("Только для тестирования на этом устройстве.")
+                .setView(input).setNegativeButton("Отмена", null).setPositiveButton("Выдать", (d,w) -> {
                     try {
                         long amount = Long.parseLong(input.getText().toString().trim());
-                        long current = prefs.getLong(key("balance"), 0);
-                        if (amount < 1 || amount > 1000000000L || current > Long.MAX_VALUE - amount) {
-                            Toast.makeText(c, "Сумма должна быть от 1 до 1 000 000 000", Toast.LENGTH_LONG).show();
-                            return;
-                        }
-                        prefs.edit().putLong(key("balance"), current + amount).apply();
-                        refresh();
-                        Toast.makeText(c, "+" + amount + " NEX начислено локально", Toast.LENGTH_SHORT).show();
-                    } catch (NumberFormatException e) {
-                        Toast.makeText(c, "Введи целое число", Toast.LENGTH_SHORT).show();
-                    }
+                        if (amount < 1 || amount > 1000000000L || balance() > Long.MAX_VALUE-amount) { toast(c, "Недопустимая сумма"); return; }
+                        prefs.edit().putLong(key("balance"), balance()+amount).apply(); render(c); toast(c, "+"+amount+" NEX локально");
+                    } catch (Exception e) { toast(c, "Введи целое число"); }
                 }).show();
     }
 
-    private void addNft(Context c) {
-        EditText input = new EditText(c); input.setSingleLine(true); input.setHint("Например, NEX Neon Badge");
-        new AlertDialog.Builder(c).setTitle("Добавить предмет")
-                .setView(input).setNegativeButton("Отмена", null)
-                .setPositiveButton("Добавить", (d, w) -> {
-                    String name = input.getText().toString().trim();
-                    if (name.isEmpty()) { Toast.makeText(c, "Название пустое", Toast.LENGTH_SHORT).show(); return; }
-                    Set<String> items = new HashSet<>(prefs.getStringSet(key("collectibles"), new HashSet<>()));
-                    items.add(name); prefs.edit().putStringSet(key("collectibles"), items).apply();
-                    refresh(); Toast.makeText(c, "Предмет добавлен локально", Toast.LENGTH_SHORT).show();
-                }).show();
+    private void go(Context c, int tab) { selectedTab = tab; render(c); }
+    private void panel(Context c, String label, View title, String desc) {
+        LinearLayout box = new LinearLayout(c); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(dp(15), dp(14), dp(15), dp(14));
+        box.setBackground(rounded(Theme.getColor(Theme.key_windowBackgroundWhite), 16, 0x22000000));
+        box.addView(text(c, label, 10, 0xFF218B91, true), matchWrap());
+        LinearLayout.LayoutParams tp = matchWrap(); tp.topMargin = dp(7); box.addView(title, tp);
+        TextView d = text(c, desc, 12, Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2), false);
+        LinearLayout.LayoutParams dpv = matchWrap(); dpv.topMargin = dp(6); box.addView(d, dpv);
+        addGap(c, box, 9);
     }
-
-    private void reset(Context c) {
-        new AlertDialog.Builder(c).setTitle("Сбросить локальные данные?")
-                .setMessage("Баланс и коллекция текущего аккаунта на этом устройстве будут очищены.")
-                .setNegativeButton("Отмена", null).setPositiveButton("Сбросить", (d, w) -> {
-                    prefs.edit().remove(key("balance")).remove(key("collectibles")).apply();
-                    refresh(); Toast.makeText(c, "Данные сброшены", Toast.LENGTH_SHORT).show();
-                }).show();
+    private void action(Context c, String title, String desc, int color, Runnable run) {
+        LinearLayout row = new LinearLayout(c); row.setOrientation(LinearLayout.VERTICAL); row.setPadding(dp(14), dp(13), dp(14), dp(13));
+        row.setBackground(rounded(Theme.getColor(Theme.key_windowBackgroundWhite), 14, 0x22000000));
+        row.addView(text(c, title, 15, Theme.getColor(Theme.key_windowBackgroundWhiteBlackText), true), matchWrap());
+        TextView d = text(c, desc, 12, Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2), false);
+        LinearLayout.LayoutParams p = matchWrap(); p.topMargin = dp(4); row.addView(d, p);
+        row.setOnClickListener(v -> run.run());
+        addGap(c, row, 8);
     }
-
-    private static String formatNex(long n) { return String.format(java.util.Locale.US, "%,d NEX", n); }
-    private static String collectionText(Set<String> items) {
-        if (items.isEmpty()) return "Коллекция пока пуста";
-        ArrayList<String> sorted = new ArrayList<>(items);
-        java.util.Collections.sort(sorted, String.CASE_INSENSITIVE_ORDER);
-        StringBuilder b = new StringBuilder();
-        for (String item : sorted) { if (b.length() > 0) b.append("\n"); b.append("✦  ").append(item); }
-        return b.toString();
+    private TextView section(Context c, String title) {
+        TextView t = text(c, title, 20, Theme.getColor(Theme.key_windowBackgroundWhiteBlackText), true);
+        addGap(c, t, 8); return t;
     }
-
-    private static void card(Context c, LinearLayout p, String label, String title, String desc,
-                             int accent, int primary, int secondary) {
-        cardView(c, p, label, text(c, title, 18, primary, true), desc, accent, secondary);
+    private void textLine(Context c, String value) {
+        TextView t = text(c, value, 12, Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2), false);
+        addGap(c, t, 10);
     }
-    private static void cardView(Context c, LinearLayout p, String label, View title, String desc,
-                                 int accent, int secondary) {
-        LinearLayout box = new LinearLayout(c); box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(16), dp(15), dp(16), dp(15));
-        GradientDrawable shape = new GradientDrawable();
-        shape.setColor(Theme.getColor(Theme.key_windowBackgroundWhite));
-        shape.setCornerRadius(dp(16)); shape.setStroke(dp(1), 0x22000000); box.setBackground(shape);
-        View stripe = new View(c); stripe.setBackgroundColor(accent);
-        box.addView(stripe, new LinearLayout.LayoutParams(dp(34), dp(4)));
-        TextView l = text(c, label, 11, accent, true);
-        LinearLayout.LayoutParams lp = matchWrap(); lp.topMargin = dp(12); box.addView(l, lp);
-        LinearLayout.LayoutParams tp = matchWrap(); tp.topMargin = dp(5); box.addView(title, tp);
-        TextView descView = text(c, desc, 13, secondary, false);
-        LinearLayout.LayoutParams dpv = matchWrap(); dpv.topMargin = dp(7); box.addView(descView, dpv);
-        LinearLayout.LayoutParams cp = matchWrap(); cp.topMargin = dp(13); p.addView(box, cp);
-    }
-    private static void button(Context c, LinearLayout p, String label, int color, Runnable action) {
-        TextView b = text(c, label, 14, 0xFFFFFFFF, true);
-        b.setGravity(Gravity.CENTER); b.setPadding(dp(14), dp(13), dp(14), dp(13));
-        GradientDrawable shape = new GradientDrawable(); shape.setColor(color); shape.setCornerRadius(dp(12)); b.setBackground(shape);
-        b.setOnClickListener(v -> action.run());
-        LinearLayout.LayoutParams bp = matchWrap(); bp.topMargin = dp(9); p.addView(b, bp);
+    private void addGap(Context c, View v, int bottom) {
+        LinearLayout.LayoutParams p = matchWrap(); p.bottomMargin = dp(bottom); content.addView(v, p);
     }
     private static TextView text(Context c, String value, int size, int color, boolean bold) {
-        TextView v = new TextView(c); v.setText(value); v.setTextSize(size); v.setTextColor(color); v.setGravity(Gravity.START);
+        TextView v = new TextView(c); v.setText(value); v.setTextSize(size); v.setTextColor(color);
         if (bold) v.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         return v;
     }
     private static LinearLayout.LayoutParams matchWrap() {
         return new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
     }
+    private static GradientDrawable rounded(int color, int radius, int stroke) {
+        GradientDrawable d = new GradientDrawable(); d.setColor(color); d.setCornerRadius(dp(radius));
+        if (stroke != 0) d.setStroke(dp(1), stroke); return d;
+    }
+    private static GradientDrawable gradient(int start, int end, int radius) {
+        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{start,end});
+        d.setCornerRadius(dp(radius)); return d;
+    }
+    private static int darken(int color) {
+        return android.graphics.Color.rgb((int)(android.graphics.Color.red(color)*0.72f),
+                (int)(android.graphics.Color.green(color)*0.72f), (int)(android.graphics.Color.blue(color)*0.72f));
+    }
+    private static String formatNex(long n) { return String.format(java.util.Locale.US, "%,d NEX", n); }
+    private static void toast(Context c, String message) { Toast.makeText(c, message, Toast.LENGTH_SHORT).show(); }
 }
