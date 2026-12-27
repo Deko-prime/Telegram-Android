@@ -44,7 +44,12 @@ public class NexgramHubActivity extends BaseFragment {
     private String key(String suffix) { return "user_" + userId + "_" + suffix; }
     private long balance() { return prefs.getLong(key("balance"), 0); }
     private Set<String> owned() { return new HashSet<>(prefs.getStringSet(key("collectibles"), new HashSet<>())); }
-    private Set<String> enabledPlugins() { return new HashSet<>(prefs.getStringSet(key("plugins"), new HashSet<>())); }
+    private Set<String> enabledPlugins() {
+        if (!prefs.contains(key("plugins"))) {
+            return new HashSet<>(java.util.Arrays.asList("nex.profile.effects", "nex.gift.shelf"));
+        }
+        return new HashSet<>(prefs.getStringSet(key("plugins"), new HashSet<>()));
+    }
 
     @Override
     public View createView(Context context) {
@@ -116,7 +121,12 @@ public class NexgramHubActivity extends BaseFragment {
     private void home(Context c) {
         balanceView = text(c, formatNex(balance()), 30, Theme.getColor(Theme.key_windowBackgroundWhiteBlackText), true);
         panel(c, "NEX WALLET", balanceView, "Тестовый баланс на этом устройстве. Он пока не синхронизируется с другими устройствами.");
-        TextView quick = section(c, "Быстрый доступ");
+        section(c, "Telegram Stars");
+        action(c, "⭐  Подарить Telegram Stars", "Открыть официальный выбор получателя и оплату Telegram", 0xFFE0A21B,
+                () -> org.telegram.ui.Gifts.GiftRecipientSheet.openStars(null));
+        action(c, "Баланс и история Stars", "Штатный экран Telegram Stars", 0xFFE0A21B,
+                () -> presentFragment(new org.telegram.ui.Stars.StarsIntroActivity()));
+        section(c, "Быстрый доступ");
         action(c, "🎁  Магазин подарков", "Коллекционные предметы и подарки для профиля", 0xFF8A5AD6, () -> go(c, TAB_GIFTS));
         action(c, "✨  Оформление профиля", "Баннеры, рамки и визуальные темы", 0xFF2878B8, () -> go(c, TAB_PROFILE));
         action(c, "🧩  Менеджер плагинов", "Встроенные расширения и статус совместимости", 0xFF168B78, () -> go(c, TAB_PLUGINS));
@@ -197,12 +207,19 @@ public class NexgramHubActivity extends BaseFragment {
     private void theme(Context c, String name, String emoji, int color, long price) {
         action(c, emoji + "  " + name + (price == 0 ? " · Бесплатно" : " · " + price + " NEX"),
                 "Выбрать тему профиля", color, () -> {
-                    if (price > 0 && !name.equals(prefs.getString(key("profile_theme"), "Midnight"))) {
+                    Set<String> bought = new HashSet<>(prefs.getStringSet(key("themes"), new HashSet<>()));
+                    String current = prefs.getString(key("profile_theme"), "Midnight");
+                    if (!"Midnight".equals(current)) bought.add(current);
+                    prefs.edit().putStringSet(key("themes"), bought).apply();
+                    if (price > 0 && !bought.contains(name)) {
                         if (balance() < price) { toast(c, "Не хватает NEX"); return; }
                         new AlertDialog.Builder(c).setTitle("Открыть тему " + name + "?")
                                 .setMessage(price + " NEX · локальный демо-магазин")
                                 .setNegativeButton("Отмена", null).setPositiveButton("Открыть", (d,w) -> {
-                                    prefs.edit().putLong(key("balance"), balance()-price).putString(key("profile_theme"), name).apply(); render(c);
+                                    bought.add(name);
+                                    prefs.edit().putLong(key("balance"), balance()-price).putStringSet(key("themes"), bought)
+                                            .putString(key("profile_theme"), name).apply();
+                                    render(c);
                                 }).show();
                     } else { prefs.edit().putString(key("profile_theme"), name).apply(); render(c); }
                 });
@@ -211,16 +228,16 @@ public class NexgramHubActivity extends BaseFragment {
     private void plugins(Context c) {
         section(c, "Plugin Center");
         textLine(c, "Управление встроенными модулями NEXGRAM. Переключатели сохраняются локально. Внешний код и APK-плагины не загружаются и не исполняются.");
-        plugin(c, "nex.profile.effects", "Profile Effects", "Дополнительные визуальные эффекты профиля", true);
-        plugin(c, "nex.gift.shelf", "Gift Shelf", "Витрина коллекционных подарков", true);
-        plugin(c, "nex.chat.tools", "Chat Tools", "Быстрые инструменты интерфейса чатов", false);
-        plugin(c, "nex.media.lab", "Media Lab", "Экспериментальные медиа-настройки", false);
+        plugin(c, "nex.profile.effects", "Profile Effects", "Дополнительные визуальные эффекты профиля");
+        plugin(c, "nex.gift.shelf", "Gift Shelf", "Витрина коллекционных подарков");
+        plugin(c, "nex.chat.tools", "Chat Tools", "Быстрые инструменты интерфейса чатов");
+        plugin(c, "nex.media.lab", "Media Lab", "Экспериментальные медиа-настройки");
         panel(c, "EXTERAGRAM COMPATIBILITY", text(c, "Manifest bridge · planned", 16, Theme.getColor(Theme.key_windowBackgroundWhiteBlackText), true),
                 "Совместимость с ExteraGram требует отдельного адаптера под их реальный API. Сейчас есть только реестр встроенных модулей NEXGRAM — сторонние ExteraGram-плагины пока не запускаются.");
     }
 
-    private void plugin(Context c, String id, String name, String desc, boolean enabledByDefault) {
-        boolean enabled = enabledPlugins().contains(id) || (enabledByDefault && !prefs.contains(key("plugins")));
+    private void plugin(Context c, String id, String name, String desc) {
+        boolean enabled = enabledPlugins().contains(id);
         LinearLayout row = new LinearLayout(c); row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(13), dp(12), dp(13), dp(12)); row.setBackground(rounded(Theme.getColor(Theme.key_windowBackgroundWhite), 14, 0x22000000));
         LinearLayout labels = new LinearLayout(c); labels.setOrientation(LinearLayout.VERTICAL);
@@ -241,19 +258,42 @@ public class NexgramHubActivity extends BaseFragment {
     }
 
     private void collection(Context c) {
-        section(c, "My Collectibles");
+        section(c, "NEXGRAM Gift Showcase");
+        textLine(c, "Твоя личная витрина подарков NEXGRAM. Она видна только внутри этого клиента и не меняет профиль Telegram.");
         Set<String> items = owned();
         if (items.isEmpty()) {
-            panel(c, "EMPTY SHOWCASE", text(c, "Твоя витрина ждёт первый предмет ✨", 17, Theme.getColor(Theme.key_windowBackgroundWhiteBlackText), true),
-                    "Открой магазин подарков и добавь первый предмет в коллекцию.");
-            action(c, "Открыть магазин", "Посмотреть подарки NEXGRAM", 0xFF7651AD, () -> go(c, TAB_GIFTS));
-        } else {
-            for (String item : items) {
-                panel(c, "NEXGRAM COLLECTIBLE", text(c, "✦  " + item, 17, Theme.getColor(Theme.key_windowBackgroundWhiteBlackText), true),
-                        "Предмет сохранён в локальной коллекции этого аккаунта.");
-            }
+            panel(c, "YOUR SHOWCASE", text(c, "Здесь появятся твои подарки ✨", 18, Theme.getColor(Theme.key_windowBackgroundWhiteBlackText), true),
+                    "Открой NEX Gifts и собери первую коллекцию.");
+            action(c, "Открыть NEX Gifts", "Перейти в каталог подарков", 0xFF7651AD, () -> go(c, TAB_GIFTS));
+            return;
         }
-        textLine(c, "Коллекционные предметы сейчас демонстрационные и не являются блокчейн NFT.");
+        String[][] catalog = {
+            {"nex_fox", "NEX Fox", "🦊", "Редкий"},
+            {"cyber_cat", "Cyber Cat", "🐱", "Эпический"},
+            {"nex_bot", "NEX Bot", "🤖", "Эпический"},
+            {"crystal_dragon", "Crystal Dragon", "🐉", "Легендарный"}
+        };
+        for (String[] gift : catalog) {
+            if (!items.contains(gift[0])) continue;
+            LinearLayout card = new LinearLayout(c);
+            card.setOrientation(LinearLayout.HORIZONTAL);
+            card.setGravity(Gravity.CENTER_VERTICAL);
+            card.setPadding(dp(14), dp(13), dp(14), dp(13));
+            card.setBackground(gradient(0xFF1C3154, 0xFF493A83, 16));
+            TextView art = text(c, gift[2], 34, 0xFFFFFFFF, true);
+            art.setGravity(Gravity.CENTER);
+            card.addView(art, new LinearLayout.LayoutParams(dp(58), dp(58)));
+            LinearLayout details = new LinearLayout(c);
+            details.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+            lp.leftMargin = dp(12);
+            card.addView(details, lp);
+            details.addView(text(c, gift[1], 16, 0xFFFFFFFF, true), matchWrap());
+            TextView rarity = text(c, "✦ " + gift[3] + " · NEXGRAM collectible", 11, 0xFFD8E2F8, false);
+            LinearLayout.LayoutParams rp = matchWrap(); rp.topMargin = dp(5); details.addView(rarity, rp);
+            LinearLayout.LayoutParams cp = matchWrap(); cp.bottomMargin = dp(9); content.addView(card, cp);
+        }
+        textLine(c, "Это коллекционные цифровые предметы NEXGRAM, а не блокчейн-NFT и не официальные Telegram Gifts.");
     }
 
     private void developer(Context c) {
