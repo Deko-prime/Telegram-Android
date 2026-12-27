@@ -217,5 +217,5 @@ public class NexGiftStoreActivity extends BaseFragment {
     private GradientDrawable rounded(int color,int radius,int stroke){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));if(stroke!=0)d.setStroke(dp(1),stroke);return d;}
     private GradientDrawable gradient(int a,int b,int radius){GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{a,b});d.setCornerRadius(dp(radius));return d;}
     private String format(long n){return String.format(java.util.Locale.US,"%,d",n).replace(',',' ');}
-    private int darken(int color){return Color.rgb((int)(Color.red(color)*.72f),(int)(Color.green(color)*.72f),(int)(Color.blue(color)*.72f));}
+    private static int darken(int color){return Color.rgb((int)(Color.red(color)*.72f),(int)(Color.green(color)*.72f),(int)(Color.blue(color)*.72f));}
 }
