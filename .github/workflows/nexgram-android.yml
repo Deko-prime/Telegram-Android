@@ -30,9 +30,12 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
       # GitHub's ubuntu-latest image already includes the Android SDK.
-      # Avoid setup-android's legacy SDK-tools bootstrap (it can request the
-      # removed SDK package named "tools").
       - name: Use preinstalled Android SDK
         run: |
           echo "ANDROID_HOME=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
@@ -45,35 +48,76 @@ jobs:
           sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
           yes | sdkmanager --licenses
 
-      - name: Configure CI memory
+      - name: Configure CI memory and local SDK
         run: |
           sed -i 's/-Xmx8g/-Xmx4g/' gradle.properties
           printf '\nsdk.dir=%s\n' "$ANDROID_HOME" > local.properties
 
-      # The upstream Firebase file contains a client entry for the .web variant.
-      # Rename only that package entry for CI compilation; production push setup
-      # still requires a Firebase app registered for NEXGRAM's own application ID.
-      - name: Prepare Firebase variant for compilation
+      # The standalone module reads its OWN google-services.json.
+      # Update both Firebase files in the CI workspace and assert the exact
+      # application ID required by the debug variant before Gradle starts.
+      - name: Prepare and validate NEXGRAM Firebase variant
         run: |
           python3 - <<'PY'
           import json
-          path = "TMessagesProj/google-services.json"
-          with open(path, encoding="utf-8") as f:
-              data = json.load(f)
-          found = False
-          for client in data.get("client", []):
-              info = client.get("client_info", {}).get("android_client_info", {})
-              if info.get("package_name") == "org.telegram.messenger.web":
-                  info["package_name"] = "org.nexgram.messenger.web"
-                  found = True
-          if not found:
-              raise SystemExit("Firebase .web client entry was not found; refusing to guess.")
-          with open(path, "w", encoding="utf-8") as f:
-              json.dump(data, f, indent=2)
+          from pathlib import Path
+
+          expected = "org.nexgram.messenger.web"
+          source_package = "org.telegram.messenger.web"
+          paths = [
+              Path("TMessagesProj/google-services.json"),
+              Path("TMessagesProj_AppStandalone/google-services.json"),
+          ]
+
+          for path in paths:
+              if not path.is_file():
+                  raise SystemExit(f"Missing Firebase config: {path}")
+              data = json.loads(path.read_text(encoding="utf-8"))
+              found = False
+              for client in data.get("client", []):
+                  info = client.get("client_info", {}).get("android_client_info", {})
+                  package = info.get("package_name")
+                  if package == source_package:
+                      info["package_name"] = expected
+                      found = True
+              if not found and not any(
+                  c.get("client_info", {}).get("android_client_info", {}).get("package_name") == expected
+                  for c in data.get("client", [])
+              ):
+                  raise SystemExit(f"No .web Firebase client entry in {path}")
+              packages = [
+                  c.get("client_info", {}).get("android_client_info", {}).get("package_name")
+                  for c in data.get("client", [])
+              ]
+              if expected not in packages:
+                  raise SystemExit(f"Firebase package validation failed in {path}")
+              path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+              print(f"Validated {path}: {expected}")
+          PY
+
+      # The requested deliverable is an Android-phone APK. Building only
+      # arm64 avoids compiling three unused native ABIs on every CI run.
+      - name: Limit CI APK to Android phone ABI
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("TMessagesProj_AppStandalone/build.gradle")
+          text = path.read_text(encoding="utf-8")
+          old = 'abiFilters "armeabi-v7a", "arm64-v8a", "x86", "x86_64"'
+          new = 'abiFilters "arm64-v8a"'
+          if old not in text:
+              raise SystemExit("Expected ABI filter block not found; refusing to alter build unexpectedly.")
+          path.write_text(text.replace(old, new, 1), encoding="utf-8")
+          print("CI ABI filter: arm64-v8a")
           PY
 
       - name: Build APK
-        run: ./gradlew --no-daemon --max-workers=2 :TMessagesProj_AppStandalone:assembleAfatDebug
+        run: ./gradlew --no-daemon --max-workers=3 :TMessagesProj_AppStandalone:assembleAfatDebug
+
+      - name: Verify APK output
+        run: |
+          find TMessagesProj_AppStandalone/build/outputs/apk -type f -name '*.apk' -print -quit | grep -q .
+          find TMessagesProj_AppStandalone/build/outputs/apk -type f -name '*.apk' -printf '%p %k KB\n'
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
