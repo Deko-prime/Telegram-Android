@@ -59,10 +59,23 @@ jobs:
               missing+=("$package")
             fi
           done
+          # sdkmanager exits after consuming enough input; the `yes` process may
+          # then receive SIGPIPE. With pipefail enabled that harmless upstream
+          # exit was incorrectly failing the entire CI job. Preserve sdkmanager's
+          # exit code instead of the `yes` exit code.
+          sdkmanager_with_licenses() {
+            local sdk_status
+            set +o pipefail
+            yes | sdkmanager "$@"
+            sdk_status=${PIPESTATUS[1]}
+            set -o pipefail
+            return "$sdk_status"
+          }
+
           if (( ${#missing[@]} )); then
             printf 'Installing missing SDK packages: %s\n' "${missing[*]}"
-            yes | sdkmanager --install "${missing[@]}"
-            yes | sdkmanager --licenses
+            sdkmanager_with_licenses --install "${missing[@]}"
+            sdkmanager_with_licenses --licenses
           else
             echo "All required Android SDK packages are already installed."
           fi
