@@ -69,7 +69,25 @@ The first version uses centrally managed digital collectibles, not blockchain to
 
 Use distinct backend deployments and databases for test and production. Test data must never be copied into production automatically. Production admin access must be explicitly configured by the project owner.
 
-## 7. Release blockers
+## 7. Deploying the NEXGRAM Hub
+
+The Worker serves both the API and static files from `nexgram-backend/admin`. After creating a Cloudflare D1 database and replacing the database ID in `wrangler.toml`, apply the schema and set secrets:
+
+```bash
+cd nexgram-backend
+npx wrangler d1 execute nexgram-production --remote --file=./schema.sql
+npx wrangler secret put TELEGRAM_BOT_TOKEN
+npx wrangler secret put SESSION_SECRET
+npx wrangler deploy
+```
+
+Set `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`, and `ADMIN_EMAILS` as Worker vars in the Cloudflare dashboard. Protect the admin page with a Cloudflare Access application. Do not expose admin routes without Access.
+
+Create a Telegram bot with BotFather, configure its Mini App URL to the deployed Worker origin plus `/hub.html`, and launch that Mini App from the bot. The Hub page verifies Telegram's signed `initData`, then loads `/api/me`. Opening `hub.html` in an ordinary browser will not authenticate and is expected to show a sign-in message.
+
+The native Android screen currently provides the Hub entry and status overview. A secure Mini App-to-native session hand-off has not been implemented yet, so the web Hub is the first connected client once deployment and bot configuration are complete.
+
+## 8. Release blockers
 
 Before calling a build production-ready:
 1. Configure the project's own Telegram API ID and API hash as build secrets.
