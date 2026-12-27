@@ -32,9 +32,75 @@ async function audit(db, actor, action, target, details = {}) {
   await db.prepare("INSERT INTO admin_audit (audit_id, actor_user_id, action, target_user_id, details_json) VALUES (?, ?, ?, ?, ?)")
     .bind(crypto.randomUUID(), actor, action, target || null, JSON.stringify(details)).run();
 }
-async function handle(request, env) {
+async function verifyTelegramWebApp(initData, botToken) {
+  if (!botToken || !initData || initData.length > 8192) throw new Error("Telegram sign-in is not configured");
+  const params = new URLSearchParams(initData);
+  const hash = params.get("hash");
+  if (!hash || params.has("signature")) throw new Error("Invalid Telegram initData");
+  params.delete("hash");
+  const pairs = [...params.entries()].sort(([a], [b]) => a.localeCompare(b));
+  const check = pairs.map(([k, v]) => `${k}=${v}`).join("\n");
+  const enc = new TextEncoder();
+  const secretKey = await crypto.subtle.importKey("raw", enc.encode(botToken), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const secret = await crypto.subtle.sign("HMAC", secretKey, enc.encode("WebAppData"));
+  const key = await crypto.subtle.importKey("raw", secret, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const digest = new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(check)));
+  const expected = [...digest].map(x => x.toString(16).padStart(2, "0")).join("");
+  if (expected.length !== hash.length || ![...expected].every((x, i) => x === hash[i])) throw new Error("Telegram signature rejected");
+  const authDate = Number(params.get("auth_date"));
+  if (!Number.isInteger(authDate) || Math.abs(Date.now() / 1000 - authDate) > 300) throw new Error("Telegram sign-in expired");
+  const user = JSON.parse(params.get("user") || "null");
+  if (!user || !/^\\d{5,20}$/.test(String(user.id))) throw new Error("Telegram user is missing");
+  return { id: String(user.id), username: user.username || null, name: [user.first_name, user.last_name].filter(Boolean).join(" ").slice(0, 120) };
+}
+function sessionPayload(userId, exp) {
+  return btoa(JSON.stringify({ sub: userId, exp })).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+}
+async function issueSession(userId, env) {
+  if (!env.SESSION_SECRET || env.SESSION_SECRET.length < 32) throw new Error("NEXGRAM session signing is not configured");
+  const payload = sessionPayload(userId, Math.floor(Date.now() / 1000) + 86400);
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(env.SESSION_SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payload)));
+  const encoded = btoa(String.fromCharCode(...sig)).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  return payload + "." + encoded;
+}
+async function sessionIdentity(request, env) {
+  const token = (request.headers.get("authorization") || "").replace(/^Bearer\\s+/i, "");
+  const [payload, signature] = token.split(".");
+  if (!payload || !signature || !env.SESSION_SECRET) throw new Error("NEXGRAM sign-in required");
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(env.SESSION_SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+  const sig = b64url(signature);
+  const valid = await crypto.subtle.verify("HMAC", key, sig, new TextEncoder().encode(payload));
+  if (!valid) throw new Error("Invalid NEXGRAM session");
+  const data = JSON.parse(new TextDecoder().decode(b64url(payload)));
+  if (!/^\\d{5,20}$/.test(String(data.sub)) || data.exp <= Date.now() / 1000) throw new Error("NEXGRAM session expired");
+  return String(data.sub);
+}
+\nasync function handle(request, env) {
   const url = new URL(request.url);
   if (url.pathname === "/api/health") return json({ app: "NEXGRAM", status: "ok" });
+  if (url.pathname === "/api/auth/telegram-webapp" && request.method === "POST") {
+    let body;
+    try { body = await request.json(); } catch { return fail("Invalid JSON"); }
+    let identity;
+    try { identity = await verifyTelegramWebApp(String(body.initData || ""), env.TELEGRAM_BOT_TOKEN); }
+    catch (e) { return fail(e.message, 401); }
+    await env.DB.prepare("INSERT INTO users (telegram_user_id, username, display_name) VALUES (?, ?, ?) ON CONFLICT(telegram_user_id) DO UPDATE SET username = excluded.username, display_name = excluded.display_name, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')")
+      .bind(identity.id, identity.username, identity.name).run();
+    await env.DB.prepare("INSERT INTO wallets (telegram_user_id, balance_nex) VALUES (?, 0) ON CONFLICT(telegram_user_id) DO NOTHING").bind(identity.id).run();
+    return json({ token: await issueSession(identity.id, env), expiresIn: 86400 });
+  }
+  if (url.pathname === "/api/me" && request.method === "GET") {
+    let userId;
+    try { userId = await sessionIdentity(request, env); } catch (e) { return fail(e.message, 401); }
+    const [user, wallet, owned] = await Promise.all([
+      env.DB.prepare("SELECT telegram_user_id, username, display_name FROM users WHERE telegram_user_id = ?").bind(userId).first(),
+      env.DB.prepare("SELECT balance_nex, updated_at FROM wallets WHERE telegram_user_id = ?").bind(userId).first(),
+      env.DB.prepare("SELECT o.ownership_id, o.granted_at, i.item_id, i.title, i.description, i.rarity, i.image_url, c.title AS collection_title FROM nft_ownership o JOIN nft_items i ON i.item_id = o.item_id JOIN nft_collections c ON c.collection_id = i.collection_id WHERE o.owner_user_id = ? ORDER BY o.granted_at DESC LIMIT 100").bind(userId).all()
+    ]);
+    if (!user) return fail("NEXGRAM profile not found", 404);
+    return json({ user, wallet: wallet || { balance_nex: 0, updated_at: null }, collectibles: owned.results });
+  }
   if (url.pathname === "/api/nft/collections" && request.method === "GET") {
     const { results } = await env.DB.prepare("SELECT collection_id, title, description FROM nft_collections WHERE is_active = 1 ORDER BY created_at DESC").all();
     return json({ collections: results });
@@ -115,10 +181,10 @@ async function handle(request, env) {
     const user = await db.prepare("SELECT 1 FROM users WHERE telegram_user_id = ?").bind(userId).first();
     const item = await db.prepare("SELECT item_id, max_supply FROM nft_items WHERE item_id = ?").bind(itemId).first();
     if (!user || !item) return fail("User or NFT item not found");
-    const count = await db.prepare("SELECT COUNT(*) AS count FROM nft_ownership WHERE item_id = ?").bind(itemId).first();
-    if (item.max_supply !== null && count.count >= item.max_supply) return fail("NFT supply limit reached", 409);
     const id = crypto.randomUUID();
-    await db.prepare("INSERT INTO nft_ownership (ownership_id, item_id, owner_user_id, granted_by_user_id) VALUES (?, ?, ?, NULL)").bind(id, itemId, userId).run();
+    const grant = await db.prepare("INSERT INTO nft_ownership (ownership_id, item_id, owner_user_id, granted_by_user_id) SELECT ?, item_id, ?, NULL FROM nft_items WHERE item_id = ? AND (max_supply IS NULL OR (SELECT COUNT(*) FROM nft_ownership WHERE item_id = ?) < max_supply)")
+      .bind(id, userId, itemId, itemId).run();
+    if (!grant.meta || grant.meta.changes !== 1) return fail("NFT supply limit reached", 409);
     await audit(db, actor, "nft.grant", userId, { itemId, ownershipId: id });
     return json({ ownershipId: id, itemId, telegramUserId: userId }, 201);
   }
