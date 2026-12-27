@@ -77,7 +77,6 @@ public class NexGiftStoreActivity extends BaseFragment {
         TLRPC.User user = getUserConfig().getCurrentUser();
         String account = user == null ? "Твой аккаунт" : UserObject.getUserName(user);
         TextView eyebrow = text(context, "NEXGRAM  ·  COLLECTIBLES", 11, 0xFFB7C9E9, true);
-        root.addView(eyebrow, match());
         TextView title = text(context, "Подарки, которые\nостаются с тобой", 27, Color.WHITE, true);
         LinearLayout hero = new LinearLayout(context);
         hero.setOrientation(LinearLayout.VERTICAL);
