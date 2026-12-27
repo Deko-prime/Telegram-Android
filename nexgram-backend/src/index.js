@@ -54,7 +54,7 @@ async function handle(request, env) {
   }
   if (url.pathname === "/api/admin/wallet" && request.method === "GET") {
     const userId = String(url.searchParams.get("telegramUserId") || "").trim();
-    if (!/^\\d{5,20}$/.test(userId)) return fail("Enter a valid Telegram numeric user ID");
+    if (!/^\d{5,20}$/.test(userId)) return fail("Enter a valid Telegram numeric user ID");
     const user = await db.prepare("SELECT telegram_user_id, username, display_name FROM users WHERE telegram_user_id = ?").bind(userId).first();
     if (!user) return fail("NEXGRAM user not found", 404);
     const wallet = await db.prepare("SELECT balance_nex, updated_at FROM wallets WHERE telegram_user_id = ?").bind(userId).first();
