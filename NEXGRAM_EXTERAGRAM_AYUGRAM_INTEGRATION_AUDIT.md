@@ -25,7 +25,7 @@ Areas to evaluate for porting:
 
 Integration caution:
 - The upstream project is GPL-3.0-or-later and has additional attribution/name/logo conditions. Keep required notices and do not present NEXGRAM as ExteraGram.
-- The full plugin runtime adds a substantial dependency and security surface. It must not be enabled as unrestricted arbitrary code with silent access to private chats, account tokens or local files. A NEXGRAM plugin needs explicit permissions, clear user consent, lifecycle isolation, signature/trust policy and failure containment.
+- The upstream README lists Android Gradle Plugin 9.1, SDK 36 and NDK 29.0.14206865; the full flavor additionally requires Python 3.11. NEXGRAM currently builds with AGP 9.5.2 and NDK 27.2.12479018 in CI, so the native toolchain and plugin-runtime requirements must be reconciled before importing the full flavor.\n- The full plugin runtime adds a substantial dependency and security surface. It must not be enabled as unrestricted arbitrary code with silent access to private chats, account tokens or local files. A NEXGRAM plugin needs explicit permissions, clear user consent, lifecycle isolation, signature/trust policy and failure containment.
 
 ### AyuGram Android
 
@@ -38,7 +38,7 @@ Areas to evaluate for porting:
 - AyuSync-related synchronization, which requires its own compatible service/backend.
 
 Integration caution:
-- The inspected AyuGram license is GPL v2. Verify the exact license headers and permissions of each file before moving code.
+- The inspected AyuGram license is GPL v2. Verify the exact license headers and permissions of each file before moving code. Its README explicitly says AyuGram4A does not include proprietary ExteraGram features, so the Ayu and Extera feature sets are not one combined upstream package. The README also calls out fork-specific `AyuMessageUtils` and `AyuHistoryHook` integration points; these cannot be assumed to exist in NEXGRAM.
 - GPL-2-only components cannot simply be combined into one derivative work with GPL-3-only code. Where compatible licensing cannot be established, implement an independent NEXGRAM equivalent or obtain explicit permission from the relevant copyright holders.
 - Ghost mode cannot guarantee invisibility to Telegram servers or other clients. Do not promise server-side secrecy.
 - Message history and sync require careful storage, retention, encryption, export/deletion and account-switch handling. AyuSync cannot be treated as available until its service and protocol are reviewed and deployed.
