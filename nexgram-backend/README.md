@@ -24,6 +24,7 @@ This is the first deployable backend slice for NEXGRAM's admin and collectible f
 - `GET /api/health`
 - `GET /api/nft/collections`
 - `GET /api/admin/overview`
+- `GET /api/admin/wallet?telegramUserId=<numeric-id>`
 - `POST /api/admin/collections`
 - `POST /api/admin/items`
 - `POST /api/admin/wallet/grant`
@@ -33,7 +34,7 @@ This is the first deployable backend slice for NEXGRAM's admin and collectible f
 1. Create a separate Cloudflare D1 database for each environment.
 2. Apply `schema.sql` to the chosen database.
 3. Replace the D1 database ID and Access settings in `wrangler.toml`.
-4. Deploy the Worker with Wrangler.
+4. Deploy the Worker with Wrangler. The `admin/` directory is served as static assets on the same origin; `/api/*` is routed through the Worker.
 5. Create a Cloudflare Access self-hosted application for the Worker admin routes and allow only the administrator.
 6. Configure a separate Worker and D1 binding for test. Never point test and production at the same database.
 
