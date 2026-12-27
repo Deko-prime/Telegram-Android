@@ -52,6 +52,17 @@ async function handle(request, env) {
     ]);
     return json({ users: users.count, collections: collections.count, nftItems: items.count, ownedNfts: grants.count, admin: actor });
   }
+  if (url.pathname === "/api/admin/wallet" && request.method === "GET") {
+    const userId = String(url.searchParams.get("telegramUserId") || "").trim();
+    if (!/^\\d{5,20}$/.test(userId)) return fail("Enter a valid Telegram numeric user ID");
+    const user = await db.prepare("SELECT telegram_user_id, username, display_name FROM users WHERE telegram_user_id = ?").bind(userId).first();
+    if (!user) return fail("NEXGRAM user not found", 404);
+    const wallet = await db.prepare("SELECT balance_nex, updated_at FROM wallets WHERE telegram_user_id = ?").bind(userId).first();
+    const { results: history } = await db.prepare(
+      "SELECT ledger_id, from_user_id, to_user_id, amount_nex, fee_nex, operation_type, note, created_at FROM wallet_ledger WHERE from_user_id = ? OR to_user_id = ? ORDER BY created_at DESC LIMIT 30"
+    ).bind(userId, userId).all();
+    return json({ user, wallet: wallet || { balance_nex: 0, updated_at: null }, history });
+  }
   if (url.pathname === "/api/admin/collections" && request.method === "POST") {
     const body = await request.json();
     const title = String(body.title || "").trim();
