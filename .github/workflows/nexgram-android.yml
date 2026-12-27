@@ -1,0 +1,77 @@
+name: NEXGRAM Android APK
+
+on:
+  push:
+    branches:
+      - nexgram-dev
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nexgram-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build NEXGRAM debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout source and submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android build tools
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+          yes | sdkmanager --licenses
+
+      - name: Configure CI memory
+        run: |
+          sed -i 's/-Xmx8g/-Xmx4g/' gradle.properties
+          printf '\nsdk.dir=%s\n' "$ANDROID_HOME" > local.properties
+
+      # The upstream Firebase file contains a client entry for the .web variant.
+      # Rename only that package entry for CI compilation; production push setup
+      # still requires a Firebase app registered for NEXGRAM's own application ID.
+      - name: Prepare Firebase variant for compilation
+        run: |
+          python3 - <<'PY'
+          import json
+          path = "TMessagesProj/google-services.json"
+          with open(path, encoding="utf-8") as f:
+              data = json.load(f)
+          found = False
+          for client in data.get("client", []):
+              info = client.get("client_info", {}).get("android_client_info", {})
+              if info.get("package_name") == "org.telegram.messenger.web":
+                  info["package_name"] = "org.nexgram.messenger.web"
+                  found = True
+          if not found:
+              raise SystemExit("Firebase .web client entry was not found; refusing to guess.")
+          with open(path, "w", encoding="utf-8") as f:
+              json.dump(data, f, indent=2)
+          PY
+
+      - name: Build APK
+        run: ./gradlew --no-daemon --max-workers=2 :TMessagesProj_AppStandalone:assembleAfatDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: NEXGRAM-debug-APK
+          path: TMessagesProj_AppStandalone/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+          retention-days: 14
