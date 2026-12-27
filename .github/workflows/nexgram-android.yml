@@ -112,7 +112,7 @@ jobs:
           PY
 
       - name: Build APK
-        run: ./gradlew --no-daemon --max-workers=3 :TMessagesProj_AppStandalone:assembleAfatDebug
+        run: ./gradlew --no-daemon --build-cache --max-workers=3 :TMessagesProj_AppStandalone:assembleAfatDebug
 
       - name: Verify APK output
         run: |
