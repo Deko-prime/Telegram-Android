@@ -43,10 +43,29 @@ jobs:
           echo "/usr/local/lib/android/sdk/platform-tools" >> "$GITHUB_PATH"
           test -x /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager
 
-      - name: Install Android build packages
+      - name: Install only missing Android build packages
         run: |
-          sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
-          yes | sdkmanager --licenses
+          set -euo pipefail
+          installed="$(sdkmanager --list_installed)"
+          packages=(
+            "platforms;android-36"
+            "build-tools;36.0.0"
+            "ndk;27.2.12479018"
+            "cmake;3.22.1"
+          )
+          missing=()
+          for package in "${packages[@]}"; do
+            if ! grep -Fq "$package" <<< "$installed"; then
+              missing+=("$package")
+            fi
+          done
+          if (( ${#missing[@]} )); then
+            printf 'Installing missing SDK packages: %s\\n' "${missing[*]}"
+            yes | sdkmanager --install "${missing[@]}"
+            yes | sdkmanager --licenses
+          else
+            echo "All required Android SDK packages are already installed."
+          fi
 
       - name: Configure CI memory and local SDK
         run: |
