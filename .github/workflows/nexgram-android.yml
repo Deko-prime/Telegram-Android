@@ -126,3 +126,23 @@ jobs:
           path: TMessagesProj_AppStandalone/build/outputs/apk/**/*.apk
           if-no-files-found: error
           retention-days: 14
+
+
+      - name: Assemble NEXGRAM update bundle
+        run: |
+          mkdir -p dist/plugins/sample-profile-badge
+          find TMessagesProj_AppStandalone/build/outputs/apk -type f -name '*.apk' -exec cp {} dist/NEXGRAM.apk \; -quit
+          test -s dist/NEXGRAM.apk
+          cp NEXGRAM_UPDATE_NOTES.md NEXGRAM_PLUGIN_API.md NEXGRAM_PLATFORM.md dist/
+          cp plugins/sample-profile-badge/nexgram-plugin.json plugins/sample-profile-badge/README.md dist/plugins/sample-profile-badge/
+          printf '%s\\n' "NEXGRAM Update 2.0 preview" "Install NEXGRAM.apk on a compatible Android ARM64 device." "Plugin docs: NEXGRAM_PLUGIN_API.md" "This is a debug build; local store data does not sync." > dist/README.txt
+          (cd dist && sha256sum NEXGRAM.apk > SHA256SUMS.txt)
+          cd dist && zip -qr ../NEXGRAM-Update-2.0.zip .
+
+      - name: Upload complete NEXGRAM update ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: NEXGRAM-Update-2.0-Bundle
+          path: NEXGRAM-Update-2.0.zip
+          if-no-files-found: error
+          retention-days: 14
