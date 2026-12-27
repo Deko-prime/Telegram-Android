@@ -821,6 +821,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             StarsController c = StarsController.getInstance(currentAccount);
             long balance = c.getBalance().amount;
             items.add(SettingCell.Factory.of(12, 0xFFEFA612, 0xFFE77512, R.drawable.settings_stars, getString(R.string.TelegramStars), null, c.balanceAvailable() && balance > 0 ? StarsIntroActivity.formatStarsAmount(c.getBalance(), 0.85f, ' ') : ""));
+            items.add(SettingCell.Factory.of(27, 0xFF8A65E8, 0xFF4F8BEA, R.drawable.settings_gift, "NEX Gifts", "Коллекционные подарки за NEX"));
         }
         final StarsController tonEarnings = StarsController.getTonInstance(currentAccount);
         final TL_stars.StarsAmount tonBalance = tonEarnings.getBalance();
@@ -943,6 +944,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 break;
             case 12:
                 presentSettingFragment(new StarsIntroActivity());
+                break;
+            case 27:
+                presentSettingFragment(new NexGiftStoreActivity());
                 break;
             case 13:
                 presentSettingFragment(new TONIntroActivity());
