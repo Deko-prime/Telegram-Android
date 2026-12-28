@@ -32,14 +32,14 @@ import java.util.Set;
  * No server-side purchases, Telegram Stars transactions or third-party code execution.
  */
 public class NexgramHubActivity extends BaseFragment {
-    private static final int TAB_HOME = 0, TAB_GIFTS = 1, TAB_PROFILE = 2, TAB_PLUGINS = 3, TAB_COLLECTION = 4;
+    private static final int TAB_HOME = 0, TAB_GIFTS = 1, TAB_PROFILE = 2, TAB_PLUGINS = 3, TAB_COLLECTION = 4, TAB_APPEARANCE = 5;
     private static final String PREFS = "nexgram_local_wallet";
     private SharedPreferences prefs;
     private long userId;
     private int selectedTab = TAB_HOME;
     private LinearLayout root, content, nav;
     private TextView balanceView;
-    private final String[] tabNames = {"Обзор", "Подарки", "Профиль", "Плагины", "Коллекция"};
+    private final String[] tabNames = {"Обзор", "Подарки", "Профиль", "Плагины", "Коллекция", "Вид"};
 
     private String key(String suffix) { return "user_" + userId + "_" + suffix; }
     private long balance() { return prefs.getLong(key("balance"), 0); }
@@ -114,6 +114,7 @@ public class NexgramHubActivity extends BaseFragment {
             case TAB_PROFILE: profile(c); break;
             case TAB_PLUGINS: plugins(c); break;
             case TAB_COLLECTION: collection(c); break;
+            case TAB_APPEARANCE: appearance(c); break;
             default: home(c);
         }
     }
@@ -134,6 +135,22 @@ public class NexgramHubActivity extends BaseFragment {
         panel(c, "TELEGRAM CORE", text(c, "Аккаунт и чаты работают через Telegram", 16, Theme.getColor(Theme.key_windowBackgroundWhiteBlackText), true),
                 "NEXGRAM добавляет собственные экраны поверх Telegram. Сообщения и авторизация остаются у Telegram.");
         action(c, "Developer tools", "Локальные тестовые инструменты", 0xFF65758B, () -> developer(c));
+    }
+
+    private void appearance(Context c) {
+        section(c, "NEXGRAM APPEARANCE");
+        panel(c, "ТВОЙ СТИЛЬ", text(c, "Оформи NEXGRAM под себя", 20,
+                Theme.getColor(Theme.key_windowBackgroundWhiteBlackText), true),
+                "Настоящие системные темы и обои Telegram — не демо-переключатели. Изменения применяются к интерфейсу клиента и чатам.");
+        action(c, "🎨  Цветовая тема и акценты", "Цвета приложения, оформление и редактор темы",
+                0xFF5266C8, () -> presentFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC)));
+        action(c, "🌙  Ночная тема", "Тёмное оформление и параметры автоматического переключения",
+                0xFF34456F, () -> presentFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_NIGHT)));
+        action(c, "🖼️  Обои чатов", "Выбрать фон переписки, цвет или изображение",
+                0xFF237F91, () -> presentFragment(new WallpapersListActivity(WallpapersListActivity.TYPE_ALL, 0)));
+        action(c, "✨  Дополнительные параметры", "Размер текста, вид списка и другие настройки оформления",
+                0xFF7C579D, () -> presentFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC)));
+        textLine(c, "Поддерживаются штатные механизмы Telegram для тем и фонов. Выбранные обои и цветовые настройки сохраняются средствами клиента.");
     }
 
     private void gifts(Context c) {
