@@ -243,8 +243,25 @@ public class NexgramHubActivity extends BaseFragment {
     }
 
     private void plugins(Context c) {
-        section(c, "Plugin Center");
-        textLine(c, "Управление встроенными модулями NEXGRAM. Переключатели сохраняются локально. Внешний код и APK-плагины не загружаются и не исполняются.");
+        section(c, "NEXGRAM Extensions");
+        panel(c, "AyuGram / ExteraGram inspired", text(c, "Центр приватности и управления", 18,
+                Theme.getColor(Theme.key_windowBackgroundWhiteBlackText), true),
+                "Добавлены быстрые переходы к реальным системным настройкам Telegram. Это не поддельные переключатели: каждый пункт открывает соответствующий экран клиента.");
+
+        section(c, "Приватность и контроль");
+        action(c, "👻  Приватность и безопасность", "Кто видит номер, время активности, фото профиля и кто может звонить",
+                0xFF6754A5, () -> presentFragment(new PrivacySettingsActivity()));
+        action(c, "🛡️  Данные и разрешения", "Управление сессиями, безопасностью и связанными параметрами аккаунта",
+                0xFF3977A8, () -> presentFragment(new PrivacySettingsActivity()));
+
+        section(c, "Медиа и хранилище");
+        action(c, "📦  Загрузки и хранилище", "Автозагрузка, использование памяти и сохранение медиа",
+                0xFF248777, () -> presentFragment(new DataSettingsActivity()));
+        action(c, "🖼️  Темы и обои чатов", "Открыть редактор оформления и каталог фонов",
+                0xFF8A5AA6, () -> presentFragment(new WallpapersListActivity(WallpapersListActivity.TYPE_ALL, 0)));
+
+        section(c, "Встроенные модули NEXGRAM");
+        textLine(c, "Эти переключатели пока управляют только локальными демонстрационными настройками. Они не загружают сторонний код и не являются совместимым ExteraGram Plugin SDK.");
         plugin(c, "nex.profile.effects", "Profile Effects", "Дополнительные визуальные эффекты профиля");
         plugin(c, "nex.gift.shelf", "Gift Shelf", "Витрина коллекционных подарков");
         plugin(c, "nex.chat.tools", "Chat Tools", "Быстрые инструменты интерфейса чатов");
